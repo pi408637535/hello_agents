@@ -18,6 +18,8 @@ from .agents.react_agent import ReActAgent
 from .agents.reflection_agent import ReflectionAgent
 from .agents.plan_solve_agent import PlanAndSolveAgent
 
+from .agents.my_simple_agent import MySimpleAgent
+
 # 工具系统
 from .tools.registry import ToolRegistry, global_registry
 from .tools.builtin.search import SearchTool, search
@@ -43,6 +45,7 @@ __all__ = [
     "ReActAgent",
     "ReflectionAgent",
     "PlanAndSolveAgent",
+    "MySimpleAgent",
 
     # 工具系统
     "ToolRegistry",
