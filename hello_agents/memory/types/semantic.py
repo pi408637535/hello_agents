@@ -227,7 +227,7 @@ class SemanticMemory(BaseMemory):
             # 3. 存储到Neo4j图数据库
             for entity in entities:
                 self._add_entity_to_graph(entity, memory_item)
-            
+            # 是的，就是它。边（Edge）本身就是"实体与关系的映射"，Neo4j 不需要额外的映射表，边天然就连接着两个实体节点
             for relation in relations:
                 self._add_relation_to_graph(relation, memory_item)
             

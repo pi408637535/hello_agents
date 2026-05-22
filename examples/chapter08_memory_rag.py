@@ -55,7 +55,7 @@ def demo_simple_agent_with_memory():
 
 工具使用指南：
 - 当用户提供个人信息时，使用 [TOOL_CALL:memory:store=信息内容] 存储
-- 当需要回忆用户信息时，使用 [TOOL_CALL:memory:recall=查询关键词] 检索
+- 当需要回忆用户息时，使用 [TOOL_CALL:memory:recall=查询关键词] 检索
 - 当用户询问历史对话时，使用 [TOOL_CALL:memory:action=summary] 获取摘要
 
 重要原则：
@@ -99,9 +99,7 @@ def demo_simple_agent_with_rag():
 
     # 创建RAG工具 - 使用本地嵌入（推荐）
     rag_tool = RAGTool(
-        knowledge_base_path="./demo_knowledge_base",
-        embedding_model="local",  # 使用本地sentence-transformers，避免网络超时
-        retrieval_strategy="vector"
+        knowledge_base_path="./demo_knowledge_base"
     )
 
     # 创建工具注册表
@@ -180,8 +178,7 @@ def demo_combined_memory_and_rag():
 
     # 创建RAG工具
     rag_tool = RAGTool(
-        knowledge_base_path="./combo_knowledge_base",
-        embedding_model="local"  # 使用本地嵌入，稳定可靠
+        knowledge_base_path="./combo_knowledge_base"
     )
 
     # 创建工具注册表并注册两个工具
@@ -417,7 +414,7 @@ def demo_tool_features():
 
     # 创建工具实例
     memory_tool = MemoryTool(user_id="feature_test")
-    rag_tool = RAGTool(knowledge_base_path="./feature_test_kb", embedding_model="local")
+    rag_tool = RAGTool(knowledge_base_path="./feature_test_kb")
 
     print("🧠 MemoryTool 完整操作演示:")
 
@@ -490,7 +487,7 @@ def demo_advanced_features():
     print(f"    整合结果: {result}")
 
     print("\n🔍 RAG系统高级功能:")
-    rag_tool = RAGTool(knowledge_base_path="./advanced_kb", embedding_model="local")
+    rag_tool = RAGTool(knowledge_base_path="./advanced_kb")
 
     # 演示批量添加和智能搜索
     print("\n  1. 批量知识添加:")
@@ -543,7 +540,6 @@ def demo_enhanced_pdf_and_local_embedding():
     # 创建RAG工具
     rag_tool = RAGTool(
         knowledge_base_path="./pdf_demo_kb",
-        embedding_model="local",
         rag_namespace="pdf_test"
     )
     
@@ -654,7 +650,7 @@ def demo_real_world_scenario():
 
     # 创建完整的学习助手系统
     memory_tool = MemoryTool(user_id="student_001")
-    rag_tool = RAGTool(knowledge_base_path="./learning_assistant_kb", embedding_model="local")
+    rag_tool = RAGTool(knowledge_base_path="./learning_assistant_kb")
 
     # 注册工具
     tool_registry = ToolRegistry()
