@@ -95,23 +95,26 @@ class SemanticMemory(BaseMemory):
     - 混合检索策略：向量+图+语义推理
     """
     
-    def __init__(self, config: MemoryConfig, storage_backend=None):
+    def __init__(self, config: MemoryConfig, storage_backend=None, llm=None):
         super().__init__(config, storage_backend)
-        
+
+        # LLM 客户端（可选，用于 LLM-based 实体抽取）
+        self.llm = llm
+
         # 嵌入模型（统一提供）
         self.embedding_model = None
         self._init_embedding_model()
-        
+
         # 专业数据库存储
         self.vector_store = None
         self.graph_store = None
         self._init_databases()
-        
+
         # 实体和关系缓存 (用于快速访问)
         self.entities: Dict[str, Entity] = {}
         self.relations: List[Relation] = []
-        
-        # 实体识别器
+
+        # 实体识别器（LLM 可用时作为备用）
         self.nlp = None
         self._init_nlp()
         
@@ -586,13 +589,67 @@ class SemanticMemory(BaseMemory):
         chinese_ratio = chinese_chars / total_chars
         return "zh" if chinese_ratio > 0.3 else "en"
     
+    def _extract_entities_with_llm(self, text: str) -> List[Entity]:
+        """使用 LLM 进行实体抽取，返回 Entity 列表。
+
+        要求 self.llm 不为 None，且具有 invoke(messages) -> str 接口。
+        LLM 返回 JSON 数组，每项格式：
+          {"name": "...", "type": "PERSON|ORG|LOC|PRODUCT|SKILL|CONCEPT|EVENT|MISC", "description": "..."}
+        """
+        prompt = (
+            "你是一个命名实体识别（NER）专家，支持中英文。\n"
+            "请从以下文本中抽取所有实体，以纯 JSON 数组输出，不要加任何解释或 markdown 代码块。\n"
+            "每个元素格式：{\"name\": \"实体名\", \"type\": \"类型\", \"description\": \"一句话说明\"}\n"
+            "类型范围：PERSON（人名）、ORG（组织/公司）、LOC（地点）、PRODUCT（产品）、"
+            "SKILL（技能/技术）、CONCEPT（概念）、EVENT（事件）、MISC（其他）\n"
+            "若无实体，输出空数组 []。\n\n"
+            f"文本：{text}"
+        )
+        try:
+            raw = self.llm.invoke(
+                [{"role": "user", "content": prompt}],
+                temperature=0,
+                max_tokens=512
+            )
+            # 清除可能的 markdown 包裹
+            raw = raw.strip()
+            if raw.startswith("```"):
+                raw = raw.split("```")[1]
+                if raw.startswith("json"):
+                    raw = raw[4:]
+            items = json.loads(raw)
+            entities = []
+            for item in items:
+                name = item.get("name", "").strip()
+                if not name:
+                    continue
+                entity = Entity(
+                    entity_id=f"entity_{hash(name)}",
+                    name=name,
+                    entity_type=item.get("type", "MISC"),
+                    description=item.get("description", "")
+                )
+                entities.append(entity)
+                logger.debug(f"🤖 LLM识别实体: '{name}' -> {entity.entity_type}")
+            return entities
+        except Exception as e:
+            logger.warning(f"⚠️ LLM实体抽取失败，回退到spaCy: {e}")
+            return []
+
     def _extract_entities(self, text: str) -> List[Entity]:
-        """智能多语言实体提取"""
+        """智能多语言实体提取：优先使用 LLM，降级到 spaCy"""
+        # 优先走 LLM
+        if self.llm is not None:
+            entities = self._extract_entities_with_llm(text)
+            if entities:
+                return entities
+            # LLM 失败时继续降级到 spaCy
+
         entities = []
-        
+
         # 检测文本语言
         lang = self._detect_language(text)
-        
+
         # 选择合适的spaCy模型
         selected_nlp = None
         if lang == "zh" and "zh_core_web_sm" in self.nlp_models:
@@ -600,26 +657,21 @@ class SemanticMemory(BaseMemory):
         elif lang == "en" and "en_core_web_sm" in self.nlp_models:
             selected_nlp = self.nlp_models["en_core_web_sm"]
         else:
-            # 使用默认模型
             selected_nlp = self.nlp
-        
+
         logger.debug(f"🌐 检测语言: {lang}, 使用模型: {selected_nlp.meta['name'] if selected_nlp else 'None'}")
-        
-        # 使用spaCy进行实体识别和词法分析
+
         if selected_nlp:
             try:
                 doc = selected_nlp(text)
                 logger.debug(f"📝 spaCy处理文本: '{text}' -> {len(doc.ents)} 个实体")
-                
-                # 存储词法分析结果，供Neo4j使用
                 self._store_linguistic_analysis(doc, text)
-                
+
                 if not doc.ents:
-                    # 如果没有实体，记录详细的词元信息
                     logger.debug("🔍 未找到实体，词元分析:")
-                    for token in doc[:5]:  # 只显示前5个词元
+                    for token in doc[:5]:
                         logger.debug(f"   '{token.text}' -> POS: {token.pos_}, TAG: {token.tag_}, ENT_IOB: {token.ent_iob_}")
-                
+
                 for ent in doc.ents:
                     entity = Entity(
                         entity_id=f"entity_{hash(ent.text)}",
@@ -628,23 +680,21 @@ class SemanticMemory(BaseMemory):
                         description=f"从文本中识别的{ent.label_}实体"
                     )
                     entities.append(entity)
-                    # 安全获取置信度信息
                     confidence = "N/A"
                     try:
                         if hasattr(ent._, 'confidence'):
                             confidence = getattr(ent._, 'confidence', 'N/A')
-                    except:
+                    except Exception:
                         confidence = "N/A"
-                    
                     logger.debug(f"🏷️ spaCy识别实体: '{ent.text}' -> {ent.label_} (置信度: {confidence})")
-                
+
             except Exception as e:
                 logger.warning(f"⚠️ spaCy实体识别失败: {e}")
                 import traceback
                 logger.debug(f"详细错误: {traceback.format_exc()}")
         else:
             logger.warning("⚠️ 没有可用的spaCy模型进行实体识别")
-        
+
         return entities
     
     def _store_linguistic_analysis(self, doc, text: str):

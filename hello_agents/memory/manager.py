@@ -31,7 +31,8 @@ class MemoryManager:
         enable_working: bool = True,
         enable_episodic: bool = True,
         enable_semantic: bool = True,
-        enable_perceptual: bool = False
+        enable_perceptual: bool = False,
+        llm=None
     ):
         self.config = config or MemoryConfig()
         self.user_id = user_id
@@ -48,7 +49,7 @@ class MemoryManager:
             self.memory_types['episodic'] = EpisodicMemory(self.config)
             
         if enable_semantic:
-            self.memory_types['semantic'] = SemanticMemory(self.config)
+            self.memory_types['semantic'] = SemanticMemory(self.config, llm=llm)
             
         if enable_perceptual:
             self.memory_types['perceptual'] = PerceptualMemory(self.config)

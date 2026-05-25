@@ -24,7 +24,8 @@ class MemoryTool(Tool):
         self,
         user_id: str = "default_user",
         memory_config: MemoryConfig = None,
-        memory_types: List[str] = None
+        memory_types: List[str] = None,
+        llm=None
     ):
         super().__init__(
             name="memory",
@@ -41,7 +42,8 @@ class MemoryTool(Tool):
             enable_working="working" in self.memory_types,
             enable_episodic="episodic" in self.memory_types,
             enable_semantic="semantic" in self.memory_types,
-            enable_perceptual="perceptual" in self.memory_types
+            enable_perceptual="perceptual" in self.memory_types,
+            llm=llm
         )
 
         # 会话状态

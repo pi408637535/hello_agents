@@ -36,10 +36,11 @@ def demo_simple_agent_with_memory():
     # 创建LLM
     llm = HelloAgentsLLM()
 
-    # 创建记忆工具
+    # 创建记忆工具（传入 llm，SemanticMemory 将用 LLM 进行实体抽取）
     memory_tool = MemoryTool(
         user_id="demo_user_001",
-        memory_types=["working", "episodic", "semantic"]
+        memory_types=["working", "episodic", "semantic"],
+        llm=llm
     )
 
     # 创建工具注册表
