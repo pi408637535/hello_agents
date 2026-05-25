@@ -384,6 +384,31 @@ print(result)
 
 支持并行执行多个工具，提高执行效率。
 
+#### 原理解析
+
+`AsyncToolExecutor` 的核心逻辑与 Java 线程池高度相似：
+
+| Java | Python |
+|------|--------|
+| `Executors.newFixedThreadPool(4)` | `ThreadPoolExecutor(max_workers=4)` |
+| `executor.submit(task)` | `loop.run_in_executor(executor, _execute)` |
+| `Future.get()` | `await` |
+
+**关键差异**：Java 的 `Future.get()` 会阻塞当前线程，Python 的 `await` 只是挂起当前协程，事件循环期间可继续处理其他任务。
+
+工具的 `run()` 是同步阻塞代码，`run_in_executor` 将其投递到线程池执行，避免阻塞事件循环：
+
+```
+协程                          线程池（max_workers=4）
+  ↓
+await run_in_executor   →    _execute() 在子线程运行
+  ↓ 挂起，让出事件循环              ↓ 完成
+  ← ← ← ← ← ← ← ← ← ←   返回结果
+  ↓ 恢复继续
+```
+
+这样做的好处：同步工具代码无需改造，调用方不被阻塞，多工具可真正并行执行。
+
 ```python
 import asyncio
 from hello_agents import ToolRegistry, AsyncToolExecutor

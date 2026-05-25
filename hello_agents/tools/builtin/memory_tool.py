@@ -126,6 +126,7 @@ class MemoryTool(Tool):
         else:
             return f"不支持的操作: {action}。支持的操作: add, search, summary, stats, update, remove, forget, consolidate, clear_all"
 
+    #默认memory_type就是working
     def _add_memory(
         self,
         content: str = "",
@@ -161,7 +162,23 @@ class MemoryTool(Tool):
                 auto_classify=False  # 禁用自动分类，使用明确指定的类型
             )
 
-            return f"✅ 记忆已添加 (ID: {memory_id[:8]}...)"
+            result_msg = f"✅ 记忆已添加 (ID: {memory_id[:8]}...)"
+
+            # 系统自动整合：LLM 打分 >= 0.7 且存入工作记忆时，立即提升为长期记忆
+            # 阈值 0.7 对应 system prompt 中"具体兴趣/技能方向"及以上级别
+            if memory_type == "working" and importance >= 0.7:
+                try:
+                    count = self.memory_manager.consolidate_memories(
+                        from_type="working",
+                        to_type="episodic",
+                        importance_threshold=importance
+                    )
+                    if count > 0:
+                        result_msg += f"，已自动整合至情景记忆（{count} 条）"
+                except Exception:
+                    pass  # consolidate 失败不影响 add 结果
+
+            return result_msg
 
         except Exception as e:
             return f"❌ 添加记忆失败: {str(e)}"

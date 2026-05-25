@@ -225,39 +225,75 @@ class MemoryManager:
     ) -> int:
         """记忆整合 - 将重要的短期记忆转换为长期记忆
 
+        采用 retrieve-compact-add 模式避免重复写入：
+        1. retrieve：在目标记忆中检索语义相似的已有条目
+        2. compact：若相似度 >= 阈值，只加固已有条目的 importance，丢弃新条目
+        3. add：无相似条目时才写入新记忆
+
         Args:
             from_type: 源记忆类型
             to_type: 目标记忆类型
             importance_threshold: 重要性阈值
 
         Returns:
-            整合的记忆数量
+            整合的记忆数量（新增 + 加固）
         """
+        # 语义去重阈值：vector cosine similarity >= 此值视为重复
+        DEDUP_SIMILARITY_THRESHOLD = 0.85
+
         if from_type not in self.memory_types or to_type not in self.memory_types:
             logger.warning(f"记忆类型不存在: {from_type} -> {to_type}")
             return 0
 
-        # 获取高重要性的源记忆
         source_memory = self.memory_types[from_type]
         target_memory = self.memory_types[to_type]
 
-        # 获取需要整合的记忆
-        all_memories = source_memory.get_all()
         candidates = [
-            m for m in all_memories
+            m for m in source_memory.get_all()
             if m.importance >= importance_threshold
         ]
 
         consolidated_count = 0
         for memory in candidates:
-            # 移动到目标记忆类型
-            if source_memory.remove(memory.id):
-                memory.memory_type = to_type
-                memory.importance *= 1.1  # 提升重要性
-                target_memory.add(memory)
-                consolidated_count += 1
+            if not source_memory.remove(memory.id):
+                continue
 
-        logger.info(f"记忆整合完成: {consolidated_count} 条记忆从 {from_type} 转移到 {to_type}")
+            # retrieve：在目标记忆中查找最相似的已有条目
+            try:
+                similar = target_memory.retrieve(
+                    query=memory.content,
+                    limit=1,
+                    user_id=self.user_id
+                )
+            except Exception:
+                similar = []
+
+            if similar:
+                vec_score = similar[0].metadata.get("vector_score", 0.0)
+                if vec_score >= DEDUP_SIMILARITY_THRESHOLD:
+                    # compact：语义重复，只加固已有条目的 importance
+                    reinforced_importance = min(1.0, max(similar[0].importance, memory.importance * 1.1))
+                    try:
+                        target_memory.update(
+                            memory_id=similar[0].id,
+                            importance=reinforced_importance
+                        )
+                        logger.debug(
+                            f"记忆加固 (vec={vec_score:.2f}): {similar[0].id[:8]}... "
+                            f"importance {similar[0].importance:.2f} -> {reinforced_importance:.2f}"
+                        )
+                    except Exception:
+                        pass
+                    consolidated_count += 1
+                    continue
+
+            # add：无语义重复，写入新条目
+            memory.memory_type = to_type
+            memory.importance = min(1.0, memory.importance * 1.1)
+            target_memory.add(memory)
+            consolidated_count += 1
+
+        logger.info(f"记忆整合完成: {consolidated_count} 条记忆从 {from_type} 整合到 {to_type}")
         return consolidated_count
 
     def get_memory_stats(self) -> Dict[str, Any]:
