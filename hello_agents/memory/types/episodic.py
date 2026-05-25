@@ -17,7 +17,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 from ..base import BaseMemory, MemoryItem, MemoryConfig
-from ..storage import SQLiteDocumentStore, QdrantVectorStore
+from ..storage import QdrantVectorStore
+from ..storage.document_store import create_document_store
 from ..embedding import get_text_embedder, get_dimension
 
 class Episode:
@@ -64,11 +65,11 @@ class EpisodicMemory(BaseMemory):
         self.patterns_cache = {}
         self.last_pattern_analysis = None
 
-        # 权威文档存储（SQLite）
+        # 权威文档存储（MySQL 或 SQLite，由 create_document_store 根据环境变量决定）
         db_dir = self.config.storage_path if hasattr(self.config, 'storage_path') else "./memory_data"
         os.makedirs(db_dir, exist_ok=True)
         db_path = os.path.join(db_dir, "memory.db")
-        self.doc_store = SQLiteDocumentStore(db_path=db_path)
+        self.doc_store = create_document_store(db_path=db_path)
 
         # 统一嵌入模型（多语言，默认384维）
         self.embedder = get_text_embedder()

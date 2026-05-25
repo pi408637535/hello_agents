@@ -253,44 +253,80 @@ class MemoryManager:
             if m.importance >= importance_threshold
         ]
 
+        # 已被某个 cluster 处理过的 episodic 条目 ID，避免重复处理
+        absorbed_ids: set = set()
+
         consolidated_count = 0
         for memory in candidates:
             if not source_memory.remove(memory.id):
                 continue
 
-            # retrieve：在目标记忆中查找最相似的已有条目
+            # retrieve：找出目标记忆中所有语义相似的条目（而非仅 top-1）
             try:
-                similar = target_memory.retrieve(
+                similar_hits = target_memory.retrieve(
                     query=memory.content,
-                    limit=1,
+                    limit=10,
                     user_id=self.user_id
                 )
             except Exception:
-                similar = []
+                similar_hits = []
 
-            if similar:
-                vec_score = similar[0].metadata.get("vector_score", 0.0)
-                if vec_score >= DEDUP_SIMILARITY_THRESHOLD:
-                    # compact：语义重复，只加固已有条目的 importance
-                    reinforced_importance = min(1.0, max(similar[0].importance, memory.importance * 1.1))
+            # 过滤：只保留相似度 >= 阈值且未被其他 cluster 处理过的条目
+            cluster_members = [
+                m for m in similar_hits
+                if m.metadata.get("vector_score", 0.0) >= DEDUP_SIMILARITY_THRESHOLD
+                and m.id not in absorbed_ids
+            ]
+
+            if cluster_members:
+                # cluster = 所有相似的已有条目 + 新候选，选 importance 最高的作为 representative
+                all_in_cluster = cluster_members + [memory]
+                #representative 最大相似+当前memory
+                representative = max(all_in_cluster, key=lambda m: m.importance)
+
+                # importance 加固：每多一个佐证条目 +0.05，上限 1.0
+                reinforced_importance = min(1.0, representative.importance + 0.05 * (len(all_in_cluster) - 1))
+
+                #如果当前代表=memory
+                if representative.id == memory.id:
+                    # 新候选是最重要的：以它为准写入 episodic，删除所有旧相似条目
+                    memory.memory_type = to_type
+                    memory.importance = reinforced_importance
+                    target_memory.add(memory)
+                    for m in cluster_members:
+                        try:
+                            target_memory.remove(m.id)
+                        except Exception:
+                            pass
+                        absorbed_ids.add(m.id)
+                else:
+                    # 旧条目里有更重要的：加固它，删除其余旧相似条目，丢弃新候选
                     try:
                         target_memory.update(
-                            memory_id=similar[0].id,
+                            memory_id=representative.id,
                             importance=reinforced_importance
-                        )
-                        logger.debug(
-                            f"记忆加固 (vec={vec_score:.2f}): {similar[0].id[:8]}... "
-                            f"importance {similar[0].importance:.2f} -> {reinforced_importance:.2f}"
                         )
                     except Exception:
                         pass
-                    consolidated_count += 1
-                    continue
+                    for m in cluster_members:
+                        if m.id != representative.id:
+                            try:
+                                target_memory.remove(m.id)
+                            except Exception:
+                                pass
+                            absorbed_ids.add(m.id)
+                    absorbed_ids.add(representative.id)
 
-            # add：无语义重复，写入新条目
-            memory.memory_type = to_type
-            memory.importance = min(1.0, memory.importance * 1.1)
-            target_memory.add(memory)
+                logger.debug(
+                    f"记忆 cluster 整合: {len(all_in_cluster)} 条 -> "
+                    f"representative {representative.id[:8]}... importance -> {reinforced_importance:.2f}"
+                )
+            else:
+                # 无相似条目：直接写入新记忆
+                memory.memory_type = to_type
+                memory.importance = min(1.0, memory.importance * 1.1)
+                target_memory.add(memory)
+
             consolidated_count += 1
 
         logger.info(f"记忆整合完成: {consolidated_count} 条记忆从 {from_type} 整合到 {to_type}")

@@ -54,9 +54,15 @@ def demo_simple_agent_with_memory():
         system_prompt="""你是一个有记忆能力的AI助手。你能记住我们的对话历史和重要信息。
 
 工具使用指南：
-- 当用户提供个人信息时，使用 [TOOL_CALL:memory:store=信息内容] 存储
-- 当需要回忆用户信息时，使用 [TOOL_CALL:memory:recall=查询关键词] 检索
-- 当用户询问历史对话时，使用 [TOOL_CALL:memory:action=summary] 获取摘要
+- 存储记忆：[TOOL_CALL:memory:store=信息内容,importance=分数]
+- 检索记忆：[TOOL_CALL:memory:recall=查询关键词]
+- 获取摘要：[TOOL_CALL:memory:action=summary]
+
+importance 评分规则（每次 store 必须给出，不可省略）：
+- 0.9：用户身份、核心目标、长期偏好（姓名、职业、学习目标）
+- 0.7：具体兴趣、技能方向、阶段进展
+- 0.5：一般性上下文、临时偏好
+- 0.3：过渡性寒暄、低价值闲聊
 
 重要原则：
 - 主动记录用户的重要信息（姓名、职业、兴趣等）
@@ -197,11 +203,18 @@ def demo_combined_memory_and_rag():
         system_prompt="""你是一个超级AI助手，同时具备记忆能力和知识检索能力。
 
 工具使用指南：
-- 记忆工具：[TOOL_CALL:memory:store=内容] 存储，[TOOL_CALL:memory:recall=查询] 检索
-- 知识工具：[TOOL_CALL:rag:search=关键词] 搜索专业知识
+- 存储记忆：[TOOL_CALL:memory:store=内容,importance=分数]
+- 检索记忆：[TOOL_CALL:memory:recall=查询]
+- 知识检索：[TOOL_CALL:rag:search=关键词]
+
+importance 评分规则（每次 store 必须给出，不可省略）：
+- 0.9：用户身份、核心目标、长期偏好
+- 0.7：具体兴趣、技能方向、阶段进展
+- 0.5：一般性上下文、临时偏好
+- 0.3：低价值闲聊
 
 智能策略：
-1. 用户提供个人信息时，主动存储到记忆
+1. 用户提供个人信息时，按规则打分后存储到记忆
 2. 回答问题时，先检索相关记忆了解用户背景
 3. 遇到技术问题时，搜索知识库获取准确信息
 4. 结合个人记忆和专业知识提供个性化回答"""
@@ -674,9 +687,15 @@ def demo_real_world_scenario():
 3. 提供个性化的学习建议
 
 工具使用：
-- [TOOL_CALL:memory:store=信息] 记录用户信息
-- [TOOL_CALL:memory:recall=查询] 回忆用户历史
-- [TOOL_CALL:rag:search=关键词] 搜索学习资料
+- 存储记忆：[TOOL_CALL:memory:store=信息,importance=分数]
+- 检索记忆：[TOOL_CALL:memory:recall=查询]
+- 知识检索：[TOOL_CALL:rag:search=关键词]
+
+importance 评分规则（每次 store 必须给出，不可省略）：
+- 0.9：学习目标、专业背景、核心诉求
+- 0.7：当前进度、已掌握技能、具体困难
+- 0.5：一般性问题、临时偏好
+- 0.3：闲聊、低价值上下文
 
 请主动记录用户的重要信息，并基于历史记录提供个性化建议。"""
     )

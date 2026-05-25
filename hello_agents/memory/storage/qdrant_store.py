@@ -377,9 +377,10 @@ class QdrantVectorStore:
                 search_params = models.SearchParams(hnsw_ef=self.search_ef, exact=self.search_exact)
             except Exception:
                 search_params = None
-            search_result = self.client.search(
+            # qdrant-client >= 1.7 移除了 client.search()，改用 query_points()
+            qr = self.client.query_points(
                 collection_name=self.collection_name,
-                query_vector=query_vector,
+                query=query_vector,
                 query_filter=query_filter,
                 limit=limit,
                 score_threshold=score_threshold,
@@ -387,7 +388,8 @@ class QdrantVectorStore:
                 with_vectors=False,
                 search_params=search_params
             )
-            
+            search_result = qr.points
+
             # 转换结果格式
             results = []
             for hit in search_result:
@@ -489,12 +491,19 @@ class QdrantVectorStore:
         try:
             collection_info = self.client.get_collection(self.collection_name)
             
+            # vectors_count / indexed_vectors_count 在新版 qdrant-client 中已移除，
+            # 用 points_count 作为统一计数；用 getattr 兼容新旧版本
+            points_count = getattr(collection_info, "points_count", None)
+            vectors_count = getattr(collection_info, "vectors_count", points_count)
+            indexed_vectors_count = getattr(collection_info, "indexed_vectors_count", points_count)
+            segments_count = getattr(collection_info, "segments_count", None)
+
             info = {
                 "name": self.collection_name,
-                "vectors_count": collection_info.vectors_count,
-                "indexed_vectors_count": collection_info.indexed_vectors_count,
-                "points_count": collection_info.points_count,
-                "segments_count": collection_info.segments_count,
+                "vectors_count": vectors_count,
+                "indexed_vectors_count": indexed_vectors_count,
+                "points_count": points_count,
+                "segments_count": segments_count,
                 "config": {
                     "vector_size": self.vector_size,
                     "distance": self.distance.value,
